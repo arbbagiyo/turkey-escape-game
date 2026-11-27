@@ -159,6 +159,16 @@
     function dustBurst(pos, n) { burst(pos, 0xcbb28a, n || 10, 0.7); }
     function cornBurst(pos, n) { burst(pos, 0xf6c90e, n || 12, 0.9); }
 
+    // Thanksgiving confetti: autumn palette, wide spread, long float.
+    var CONFETTI_COLORS = [0xe8873a, 0xd94f30, 0xf6c90e, 0x8a3324, 0x6aa84f];
+    function confetti(pos, n) {
+      var total = Math.max(10, n || 60);
+      var per = Math.max(2, Math.floor(total / CONFETTI_COLORS.length));
+      for (var c = 0; c < CONFETTI_COLORS.length; c++) {
+        burst(pos, CONFETTI_COLORS[c], per, 3.2);
+      }
+    }
+
     function dispose() {
       scene.remove(points);
       geo.dispose();
@@ -172,6 +182,7 @@
       featherBurst: featherBurst,
       dustBurst: dustBurst,
       cornBurst: cornBurst,
+      confetti: confetti,
       dispose: dispose,
       points: points
     };

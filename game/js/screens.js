@@ -41,10 +41,12 @@
       var elDistance = document.getElementById(prefix + '-distance');
       var elCorn = document.getElementById(prefix + '-corn');
       var elStage = document.getElementById(prefix + '-stage');
+      var elBest = document.getElementById(prefix + '-best');
       if (elScore) elScore.textContent = fmtInt(stats.score);
       if (elDistance) elDistance.textContent = fmtInt(stats.distance);
       if (elCorn) elCorn.textContent = fmtInt(stats.corn);
       if (elStage) elStage.textContent = stageNameFor(stats);
+      if (elBest) elBest.textContent = fmtInt(stats.best);
     }
 
     function hide() {

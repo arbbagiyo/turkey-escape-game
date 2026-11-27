@@ -25,16 +25,31 @@
     } catch (e) { /* ignore */ }
   }
 
-  function pose(game, mode, t) {
-    try { if (G.animateTurkey && game.turkey.group) G.animateTurkey(game.turkey.group, t, 1, mode); } catch (e) { /* ignore */ }
-    try { if (G.animateFarmer && game.farmer.group) G.animateFarmer(game.farmer.group, t, 1, mode === 'run' ? 'run' : 'idle'); } catch (e) { /* ignore */ }
+  function pose(game, mode, t, farmerMode, lean) {
+    try { if (G.animateTurkey && game.turkey.group) G.animateTurkey(game.turkey.group, t, 1, mode, lean || 0); } catch (e) { /* ignore */ }
+    try { if (G.animateFarmer && game.farmer.group) G.animateFarmer(game.farmer.group, t, 1, farmerMode || (mode === 'run' ? 'run' : 'idle')); } catch (e) { /* ignore */ }
   }
 
-  function setFields(game, distance, corn, feathers) {
+  function setFields(game, distance, corn, feathers, combo) {
     game.distance = distance;
     game.corn = corn;
     game.feathers = feathers;
-    game.score = Math.floor(distance) + corn * 25;
+    game.combo = combo || 0;
+    game.cornScore = corn * 25;
+    game.bonusScore = 0;
+    game.score = Math.floor(distance) + game.cornScore;
+    var len = (game.world && game.world.length) || 560;
+    game.progress = Math.max(0, Math.min(1, distance / len));
+  }
+
+  // Step the particle pool a few frames so bursts read as mid-air sparkles
+  // in the frozen frame instead of a single dot at the emitter.
+  function spreadParticles(game, steps) {
+    try {
+      if (game.particles && game.particles.update) {
+        for (var i = 0; i < (steps || 8); i++) game.particles.update(0.05);
+      }
+    } catch (e) { /* ignore */ }
   }
 
   function setCamera(camera, x, y, z, lx, ly, lz) {
@@ -65,6 +80,7 @@
     set('escaped-score', game.score);
     set('escaped-distance', game.distance);
     set('escaped-corn', game.corn);
+    set('escaped-best', Math.max(game.score, 1450));
     var elStage = document.getElementById('escaped-stage');
     if (elStage) {
       var names = (window.G && window.G.STAGE_NAMES) || null;
@@ -86,14 +102,27 @@
 
     try {
       if (name === 'cover') {
-        // Mid-run chase in the farmyard: turkey big in a 3/4 side view,
-        // farmer 5 m behind and visible, track + obstacles ahead.
+        // Cover: the money shot. Turkey mid-flap over a fence, wings spread,
+        // farmer lunging with the net a few metres behind, corn + combo HUD.
+        // Camera sits back far enough that the lunging farmer stays in frame.
         if (typeof game.setStage === 'function') game.setStage(1, seed);
         if (typeof game.start === 'function') game.start();
-        placeActors(game, 0, -70, 5, false);
-        pose(game, 'run', 1.35);
-        setFields(game, 70, 5, 3);
-        setCamera(camera, 4.6, 2.7, -63.5, -0.4, 0.9, -71);
+        var fence = firstObstacleOfType(game, 'fence', -20);
+        var tz = fence ? fence.z + 0.6 : -70;
+        var tx = fence ? fence.x : 0;
+        placeActors(game, tx, tz, 4.6, false);
+        // lift the turkey into a jump pose over the fence
+        game.turkey.y = 1.05;
+        if (game.turkey.group) game.turkey.group.position.y = 1.05;
+        pose(game, 'jump', 1.35, 'lunge', 0);
+        setFields(game, Math.round(-tz), 9, 3, 4);
+        try {
+          if (game.particles && game.particles.burst) {
+            game.particles.burst(new THREE.Vector3(tx, 1.3, tz + 0.6), 0xf2e3c9, 14, 1.6);
+            spreadParticles(game, 5);
+          }
+        } catch (e) { /* ignore */ }
+        setCamera(camera, tx + 4.6, 2.7, tz + 8.2, tx - 0.4, 1.0, tz - 1.5);
       } else if (name === 'kitchen') {
         // Barn Kitchen: turkey about to dodge a glowing oven (knife nearby).
         if (typeof game.setStage === 'function') game.setStage(2, seed);
@@ -114,12 +143,18 @@
             }
           } catch (e) { /* keep first oven */ }
           var tx = Math.max(-3.4, Math.min(3.4, oven.x - 1.4));
-          placeActors(game, tx, oven.z + 6.5, 7, false);
-          pose(game, 'run', 1.35);
-          setFields(game, Math.round(-oven.z), 8, 3);
+          placeActors(game, tx, oven.z + 5.8, 6.5, false);
+          pose(game, 'run', 1.35, 'run', -0.6); // leaning away from the oven
+          setFields(game, Math.round(-oven.z), 8, 3, 3);
+          try {
+            if (game.particles && game.particles.burst) {
+              game.particles.burst(new THREE.Vector3(tx, 0.15, oven.z + 6.4), 0xd8c9a3, 8, 1.2);
+              spreadParticles(game, 5);
+            }
+          } catch (e) { /* ignore */ }
           var lookX = knife ? (oven.x + knife.x) / 2 : oven.x;
           var lookZ = knife ? (oven.z + knife.z) / 2 : oven.z - 1.5;
-          setCamera(camera, tx + 5.8, 3.0, oven.z + 12.5, lookX, 1.0, lookZ);
+          setCamera(camera, tx + 5.4, 2.9, oven.z + 12.0, lookX, 1.0, lookZ);
         } else {
           placeActors(game, 0, -80, 7, false);
           pose(game, 'run', 1.35);
@@ -127,20 +162,21 @@
           setCamera(camera, 5.4, 2.7, -74.5, 0, 0.9, -82);
         }
       } else if (name === 'title') {
-        // Title screen: turkey and farmer flank the panel, facing camera.
+        // Title screen: turkey and farmer flank the panel, facing camera,
+        // with the FARMYARD start sign as a banner above the panel.
         if (typeof game.setStage === 'function') game.setStage(1, seed);
         try { game.state = 'title'; } catch (e) { /* ignore */ }
-        placeActors(game, -4.0, 1.2, 0.8, true);
+        placeActors(game, -5.0, 1.2, 0.8, true);
         try {
-          if (game.farmer.group) game.farmer.group.position.set(3.6, 0, 0.8);
+          if (game.farmer.group) game.farmer.group.position.set(5.0, 0, 0.8);
           game.farmer.z = 0.8;
         } catch (e) { /* ignore */ }
         pose(game, 'idle', 0.8);
         setFields(game, 0, 0, 3);
         game.dangerLevel = 0;
-        setCamera(camera, 0, 1.8, 7.4, 0, 0.95, 0);
+        setCamera(camera, 0, 1.9, 10.2, 0, 1.0, 0);
       } else if (name === 'escaped') {
-        // Escaped end screen at the finish gate, farmer left behind.
+        // Escaped end screen at the finish gate, confetti in the air.
         if (typeof game.setStage === 'function') game.setStage(1, seed);
         if (typeof game.start === 'function') game.start();
         var fz = (game.world && typeof game.world.finishZ === 'number') ? game.world.finishZ : -560;
@@ -150,6 +186,12 @@
         try { game.state = 'escaped'; } catch (e) { /* ignore */ }
         game.dangerLevel = 0.05;
         fillEscapedStats(game);
+        try {
+          if (game.particles && game.particles.confetti) {
+            game.particles.confetti(new THREE.Vector3(-1.5, 2.6, fz + 1), 110);
+            spreadParticles(game, 9);
+          }
+        } catch (e) { /* ignore */ }
         setCamera(camera, 4.6, 2.7, fz + 8, -0.5, 1.0, fz - 1);
       } else {
         if (typeof game.setStage === 'function') game.setStage(1, seed);

@@ -34,8 +34,14 @@
     var elFeathers = document.getElementById('hud-feathers');
     var elWarning = document.getElementById('farmer-warning');
     var featherEls = elFeathers ? elFeathers.querySelectorAll('.feather') : [];
+    var elProgressFill = document.getElementById('progress-fill');
+    var elProgressBird = document.getElementById('progress-bird');
+    var elCombo = document.getElementById('hud-combo');
+    var elBanner = document.getElementById('stage-banner');
+    var elPopup = document.getElementById('score-popup');
+    var bannerTimer = null, popupTimer = null;
 
-    var last = { score: null, distance: null, feathers: null, stage: null, corn: null, danger: -1 };
+    var last = { score: null, distance: null, feathers: null, stage: null, corn: null, danger: -1, progress: -1, combo: -1 };
 
     function update(game) {
       if (!game) return;
@@ -74,6 +80,49 @@
       if (typeof game.dangerLevel === 'number') {
         setDanger(game.dangerLevel);
       }
+      // escape progress bar: how far to the finish gate
+      if (typeof game.progress === 'number' && elProgressFill) {
+        var pct = Math.round(Math.max(0, Math.min(1, game.progress)) * 100);
+        if (pct !== last.progress) {
+          last.progress = pct;
+          elProgressFill.style.width = pct + '%';
+          if (elProgressBird) elProgressBird.style.left = pct + '%';
+        }
+      }
+      // corn combo badge (shows from ×2 up)
+      if (elCombo) {
+        var combo = Number(game.combo) || 0;
+        if (combo !== last.combo) {
+          last.combo = combo;
+          if (combo >= 2) {
+            elCombo.textContent = 'COMBO ×' + Math.min(combo, 5);
+            elCombo.classList.add('show');
+          } else {
+            elCombo.classList.remove('show');
+          }
+        }
+      }
+    }
+
+    // Big centre banner, e.g. "STAGE 2 — BARN KITCHEN" at run start.
+    function showBanner(text) {
+      if (!elBanner) return;
+      elBanner.textContent = text;
+      elBanner.classList.remove('show');
+      // restart the CSS animation
+      void elBanner.offsetWidth;
+      elBanner.classList.add('show');
+      if (bannerTimer) clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(function () { elBanner.classList.remove('show'); }, 2100);
+    }
+
+    // Small floating score popup, e.g. "+100 GOLDEN CORN!" / "CLOSE! +10".
+    function popup(text, cls) {
+      if (!elPopup) return;
+      elPopup.textContent = text;
+      elPopup.className = 'score-popup show ' + (cls || '');
+      if (popupTimer) clearTimeout(popupTimer);
+      popupTimer = setTimeout(function () { elPopup.classList.remove('show'); }, 1100);
     }
 
     function setDanger(level) {
@@ -96,6 +145,6 @@
       }
     }
 
-    return { update: update, setDanger: setDanger };
+    return { update: update, setDanger: setDanger, showBanner: showBanner, popup: popup };
   };
 })();

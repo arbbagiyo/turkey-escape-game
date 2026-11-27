@@ -259,7 +259,7 @@
   }
 
   // animateFarmer(farmer, t, speedNorm, mode)
-  // mode: 'run' | 'search' | 'idle'
+  // mode: 'run' | 'search' | 'idle' | 'lunge' | 'stumble'
   function animateFarmer(farmer, t, speedNorm, mode) {
     if (!farmer || !farmer.userData.parts) return;
     var p = farmer.userData.parts;
@@ -310,6 +310,33 @@
       p.net.rotation.y = Math.sin(t * 0.9) * 0.4;
       // occasional scratch-head? keep simple: slight head tilt
       p.head.rotation.z = Math.sin(t * 0.45) * 0.08;
+    } else if (mode === 'lunge') {
+      // full-extension dive: torso pitched far forward, net arm reaching out,
+      // back leg kicked behind — the "gotcha!" moment.
+      var lp = Math.min(1, (t * 6) % 1.2); // quick snap forward
+      p.torso.rotation.x = -0.35 - lp * 0.35;
+      p.torso.position.y = 0.98 - lp * 0.10;
+      p.armR.rotation.x = -1.9; // net arm thrust forward-down
+      p.armR.rotation.z = 0.15;
+      p.net.rotation.x = -1.2; // ring flat, ready to scoop
+      p.armL.rotation.x = 1.1; // left arm thrown back for balance
+      p.legL.rotation.x = -0.9; // front leg planted
+      p.legR.rotation.x = 1.0; // back leg kicked out
+      p.head.rotation.x = -0.25; // eyes locked on the turkey
+    } else if (mode === 'stumble') {
+      // face-plant recovery: pitched forward, arms windmilling, net dragging
+      var wob = Math.sin(t * 9);
+      p.torso.rotation.x = 0.45 + wob * 0.06;
+      p.torso.position.y = 0.90;
+      p.armL.rotation.x = wob * 1.4;
+      p.armR.rotation.x = -wob * 1.4;
+      p.armL.rotation.z = -0.7;
+      p.armR.rotation.z = 0.7;
+      p.net.rotation.x = 1.4; // net dragging on the ground
+      p.legL.rotation.x = Math.sin(t * 7) * 0.5;
+      p.legR.rotation.x = Math.sin(t * 7 + Math.PI) * 0.5;
+      p.head.rotation.x = 0.5; // looking at the dirt
+      p.head.rotation.z = Math.sin(t * 5) * 0.2;
     } else { // 'idle'
       var b = Math.sin(t * 1.8);
       p.torso.position.y = 0.98 + b * 0.012;

@@ -77,8 +77,33 @@
   try { hud = (typeof G.createHud === 'function') ? G.createHud() : null; } catch (e) { hud = null; }
   if (!hud) hud = { update: function () {}, setDanger: function () {} };
 
+  // Best score persists across runs (localStorage, no network).
+  var bestScore = 0;
+  try { bestScore = parseInt(window.localStorage.getItem('gobble-run-best'), 10) || 0; } catch (e) { bestScore = 0; }
+  function noteBest() {
+    if (typeof game.score === 'number' && game.score > bestScore) {
+      bestScore = game.score;
+      try { window.localStorage.setItem('gobble-run-best', String(bestScore)); } catch (e) { /* ignore */ }
+    }
+    return bestScore;
+  }
+  function showTitleBest() {
+    try {
+      var el = document.getElementById('title-best');
+      if (el) el.textContent = bestScore > 0 ? 'Best score: ' + bestScore : '';
+    } catch (e) { /* ignore */ }
+  }
+
   function statsOf() {
-    return { score: game.score, distance: game.distance, corn: game.corn, stage: game.stage };
+    return { score: game.score, distance: game.distance, corn: game.corn, stage: game.stage, best: noteBest() };
+  }
+
+  function stageBanner() {
+    try {
+      var names = G.STAGE_NAMES || {};
+      var name = names[game.stage] || ('Stage ' + game.stage);
+      if (hud && typeof hud.showBanner === 'function') hud.showBanner('STAGE ' + game.stage + ' — ' + String(name).toUpperCase());
+    } catch (e) { /* ignore */ }
   }
 
   function safeStart() {
@@ -89,8 +114,10 @@
   var handlers = {
     onPlay: function () {
       try { audio.resume(); } catch (e) { /* ignore */ }
+      try { if (typeof audio.startMusic === 'function') audio.startMusic(); } catch (e) { /* ignore */ }
       if (screens) screens.hide();
       safeStart();
+      stageBanner();
     },
     onResume: function () {
       try { audio.resume(); } catch (e) { /* ignore */ }
@@ -99,22 +126,27 @@
     },
     onRestart: function () {
       try { audio.resume(); } catch (e) { /* ignore */ }
+      try { if (typeof audio.startMusic === 'function') audio.startMusic(); } catch (e) { /* ignore */ }
       try { if (typeof game.restart === 'function') game.restart(1); } catch (e) { /* ignore */ }
       if (game.state !== 'playing') safeStart();
       if (screens) screens.hide();
+      stageBanner();
     },
     onNextStage: function () {
       try { audio.resume(); } catch (e) { /* ignore */ }
+      try { if (typeof audio.startMusic === 'function') audio.startMusic(); } catch (e) { /* ignore */ }
       var next = (Number(game.stage) || 1) + 1;
       try { if (typeof game.setStage === 'function') game.setStage(next, seed); } catch (e) { /* ignore */ }
       try { if (typeof G.buildSky === 'function') G.buildSky(scene, next); } catch (e) { /* ignore */ }
       safeStart();
       if (screens) screens.hide();
+      stageBanner();
     }
   };
   try { screens = (typeof G.createScreens === 'function') ? G.createScreens(handlers) : null; } catch (e) { screens = null; }
   if (!screens) screens = { show: function () {}, hide: function () {} };
   screens.show('title');
+  showTitleBest();
 
   var lastScreenState = 'title';
   function syncScreens() {
@@ -128,10 +160,22 @@
     else if (st === 'playing') screens.hide();
   }
 
+  var shakeT = 0;
   function onGameEvent(name) {
     try { audio.play(name); } catch (e) { /* ignore */ }
     if (name === 'caught' || name === 'escaped' || name === 'paused' || name === 'pause') {
       lastScreenState = null; // force sync on next frame
+    }
+    if (name === 'hit') shakeT = 0.35;
+    else if (name === 'land') shakeT = Math.max(shakeT, 0.12);
+    else if (name === 'caught') shakeT = 0.5;
+    if (hud && typeof hud.popup === 'function') {
+      try {
+        if (name === 'goldcorn') hud.popup('+100 GOLDEN CORN! BOOST!', '');
+        else if (name === 'feather') hud.popup('FEATHER RESTORED!', 'feather');
+        else if (name === 'nearmiss') hud.popup('CLOSE! +10', 'close');
+        else if (name === 'stumble') hud.popup('HE STUMBLED! RUN!', 'close');
+      } catch (e) { /* ignore */ }
     }
   }
   try { game.onEvent = onGameEvent; } catch (e) { /* ignore */ }
@@ -152,6 +196,10 @@
       handlers.onPlay();
     } else if (code === 'KeyR' && (game.state === 'caught' || game.state === 'escaped' || game.state === 'paused')) {
       handlers.onRestart();
+    } else if (code === 'KeyM') {
+      try {
+        if (typeof audio.setMuted === 'function') audio.setMuted(!audio.isMuted());
+      } catch (e) { /* ignore */ }
     }
   });
 
@@ -185,6 +233,7 @@
     } catch (e) { return 0; }
   }
 
+  var prevTurkeyX = 0, camRoll = 0;
   function updateCamera(dt) {
     var tx = 0, ty = 0, tz = 0;
     try {
@@ -203,8 +252,21 @@
     var k = 1 - Math.exp(-6 * Math.max(dt, 0.001));
     camera.position.lerp(camTarget, k);
     smoothedLook.lerp(lookTarget, k);
+    // impact shake (decays) + a touch of roll while changing lanes
+    if (shakeT > 0) {
+      shakeT = Math.max(0, shakeT - dt);
+      var amp = shakeT * 0.55;
+      camera.position.x += (Math.random() - 0.5) * amp;
+      camera.position.y += (Math.random() - 0.5) * amp;
+    }
     camera.lookAt(smoothedLook);
-    var fov = baseFov + speedNormOf() * 8;
+    var lateralVel = dt > 0 ? (tx - prevTurkeyX) / dt : 0;
+    prevTurkeyX = tx;
+    var targetRoll = Math.max(-0.06, Math.min(0.06, lateralVel * 0.008));
+    camRoll += (targetRoll - camRoll) * Math.min(1, dt * 8);
+    camera.rotation.z += camRoll;
+    var boostKick = (typeof game.boostT === 'number' && game.boostT > 0) ? 5 : 0;
+    var fov = baseFov + speedNormOf() * 8 + boostKick;
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -238,7 +300,9 @@
       }
     } catch (e) { /* ignore */ }
 
-    if (game.state === 'playing' && !game.frozen) {
+    // Update in every state (game.update idles the actors on menu screens),
+    // except when a screenshot staging has frozen the scene.
+    if (!game.frozen) {
       try { game.update(dt, input); } catch (e) { /* keep rendering */ }
     }
 

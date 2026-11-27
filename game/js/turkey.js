@@ -212,7 +212,24 @@
       wingR: wingR
     };
     g.userData.baseY = 0; // ground origin
+    // Collect every material once so setTurkeyFlash can tint them cheaply.
+    var mats = [];
+    g.traverse(function (obj) {
+      if (obj.isMesh && obj.material && mats.indexOf(obj.material) === -1) mats.push(obj.material);
+    });
+    g.userData.mats = mats;
     return g;
+  }
+
+  // Hit flash: amount 0..1 mixes every material's emissive toward white.
+  function setTurkeyFlash(turkey, amount) {
+    if (!turkey || !turkey.userData.mats) return;
+    var a = Math.max(0, Math.min(1, amount || 0));
+    var mats = turkey.userData.mats;
+    for (var i = 0; i < mats.length; i++) {
+      var m = mats[i];
+      if (m.emissive) m.emissive.setRGB(a * 0.9, a * 0.85, a * 0.8);
+    }
   }
 
   // Reset all part transforms to neutral pose (called each frame before posing).
@@ -233,10 +250,11 @@
     p.wingR.position.set(0.38, 0.74, 0.02);
   }
 
-  // animateTurkey(turkey, t, speedNorm, mode)
+  // animateTurkey(turkey, t, speedNorm, mode, lean)
   // t: seconds (monotonic). speedNorm: 0..1 (1 = full sprint).
   // mode: 'run' | 'idle' | 'jump' | 'duck' | 'caught'
-  function animateTurkey(turkey, t, speedNorm, mode) {
+  // lean: -1..1 lateral input; the body rolls into lane changes.
+  function animateTurkey(turkey, t, speedNorm, mode, lean) {
     if (!turkey || !turkey.userData.parts) return;
     var p = turkey.userData.parts;
     var s = Math.max(0, Math.min(1, speedNorm || 0));
@@ -251,10 +269,12 @@
       // knee-ish lift via slight z on swing leg
       p.legL.rotation.z = Math.max(0, Math.sin(ph)) * 0.08;
       p.legR.rotation.z = Math.max(0, Math.sin(ph + Math.PI)) * -0.08;
-      // body bob + forward lean
+      // body bob + forward lean + roll into lane changes
       p.body.position.y = Math.abs(Math.sin(ph)) * (0.03 + s * 0.05);
       p.body.rotation.x = -0.08 - s * 0.14;
-      p.body.rotation.z = Math.sin(ph) * 0.05;
+      p.body.rotation.z = Math.sin(ph) * 0.05 - (lean || 0) * 0.28;
+      p.body.rotation.y = -(lean || 0) * 0.18;
+      p.head.rotation.z = -(lean || 0) * 0.2;
       // head bob counter + look forward
       p.head.position.y = 0.78 + Math.sin(ph * 2) * 0.02;
       p.head.rotation.x = 0.10 + s * 0.08;
@@ -299,6 +319,7 @@
       p.wingL.rotation.y = 0.25;
       p.wingR.rotation.y = -0.25;
       p.body.rotation.x = -0.22;
+      p.body.rotation.z = -(lean || 0) * 0.35;
       p.body.position.y = 0.04;
       p.head.rotation.x = -0.15;
       p.head.position.y = 0.82;
@@ -351,4 +372,5 @@
 
   G.buildTurkey = buildTurkey;
   G.animateTurkey = animateTurkey;
+  G.setTurkeyFlash = setTurkeyFlash;
 })();
