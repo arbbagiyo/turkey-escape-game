@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>GOBBLE RUN — The Great Thanksgiving Escape</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #2b1608;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #fff8ee;
+    -webkit-user-select: none; user-select: none;
+  }
+  #game-container {
+    position: fixed; inset: 0; width: 100vw; height: 100vh;
+    overflow: hidden; background: #f7b733;
+  }
+  #game-container canvas { display: block; width: 100%; height: 100%; }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; padding: 10px 14px;
+    pointer-events: none; z-index: 10;
+  }
+  .hud-group { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+  .hud-box {
+    background: rgba(43, 22, 8, 0.72);
+    border: 2px solid rgba(255, 184, 64, 0.85);
+    border-radius: 10px; padding: 6px 12px 7px;
+    min-width: 96px; text-align: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+  }
+  .hud-label {
+    font-size: 10px; letter-spacing: 1.6px; font-weight: 700;
+    color: #ffc46b; text-transform: uppercase; line-height: 1;
+  }
+  .hud-value {
+    font-size: 20px; font-weight: 800; line-height: 1.15; color: #fff8ee;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .hud-value small { font-size: 12px; font-weight: 700; color: #ffd9a0; }
+  #hud-feathers-box { min-width: 108px; }
+  #hud-feathers { display: flex; justify-content: center; gap: 5px; padding-top: 3px; }
+  .feather {
+    width: 16px; height: 22px; display: inline-block;
+    background: linear-gradient(160deg, #ffcf5c 0%, #f59e2c 55%, #d96a1a 100%);
+    border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+    border: 1.5px solid #ffe3a3;
+    transform: rotate(-18deg);
+    box-shadow: inset 0 -3px 0 rgba(120,50,0,0.35);
+    position: relative;
+  }
+  .feather::after {
+    content: ""; position: absolute; left: 50%; top: 12%; bottom: 10%;
+    width: 1.5px; background: rgba(120,50,0,0.45); transform: translateX(-50%);
+  }
+  .feather.lost {
+    background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.25);
+    box-shadow: none; opacity: 0.45;
+  }
+  .feather.lost::after { background: rgba(255,255,255,0.2); }
+
+  #farmer-warning {
+    position: fixed; top: 86px; left: 50%; transform: translateX(-50%);
+    z-index: 11; pointer-events: none;
+    background: #c1271b; color: #fff;
+    font-weight: 900; letter-spacing: 1.5px; font-size: 17px;
+    padding: 7px 20px; border-radius: 999px;
+    border: 2px solid #ffb3ab;
+    box-shadow: 0 3px 14px rgba(0,0,0,0.45);
+    opacity: 0; transition: opacity 0.15s ease;
+    white-space: nowrap;
+  }
+  #farmer-warning.show { opacity: 1; animation: warnflash 0.45s steps(2, end) infinite; }
+  #farmer-warning.danger-high { background: #e02315; font-size: 19px; }
+  @keyframes warnflash {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.45); }
+  }
+
+  #hint-line {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    text-align: center; padding: 7px 12px 9px;
+    font-size: 12.5px; font-weight: 600; color: #fff3dd;
+    background: linear-gradient(to top, rgba(43,22,8,0.68), rgba(43,22,8,0));
+    pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+  }
+  #hint-line b { color: #ffc46b; }
+
+  /* ---------- Screens ---------- */
+  .screen {
+    position: fixed; inset: 0; z-index: 20;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(30, 14, 4, 0.42);
+    padding: 16px;
+  }
+  .screen.active { display: flex; }
+  .panel {
+    background: linear-gradient(180deg, #fff6e3 0%, #ffe9c4 100%);
+    color: #3a1e08;
+    border: 3px solid #d97a1f; border-radius: 18px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5), inset 0 1px 0 #fff;
+    padding: 26px 34px 24px; text-align: center;
+    max-width: 560px; width: 100%;
+  }
+  .panel h1 {
+    font-size: 54px; font-weight: 900; letter-spacing: 1px; line-height: 1;
+    color: #b64a10;
+    text-shadow: 0 2px 0 #ffd9a0, 0 4px 10px rgba(0,0,0,0.18);
+  }
+  .panel h1.small { font-size: 40px; }
+  .subtitle {
+    font-size: 18px; font-weight: 700; color: #7a4a1a; margin-top: 6px;
+    letter-spacing: 0.4px;
+  }
+  .tagline { font-size: 13.5px; color: #8a5a28; margin-top: 8px; line-height: 1.45; }
+  .controls-list {
+    margin: 16px auto 4px; display: inline-block; text-align: left;
+    font-size: 13.5px; line-height: 1.7; color: #5c3a14; font-weight: 600;
+  }
+  .controls-list b {
+    display: inline-block; min-width: 86px; color: #b64a10; font-weight: 800;
+  }
+  .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  .btn {
+    appearance: none; border: 0; cursor: pointer;
+    font-family: inherit; font-size: 17px; font-weight: 900; letter-spacing: 0.6px;
+    padding: 12px 26px; border-radius: 12px;
+    background: linear-gradient(180deg, #ff9d2e, #e56f0f);
+    color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+    border-bottom: 4px solid #a34d05;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.28);
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: translateY(2px); border-bottom-width: 2px; }
+  .btn.secondary {
+    background: linear-gradient(180deg, #fffdf6, #f3e3c2);
+    color: #8a4b12; text-shadow: none; border: 2px solid #d97a1f; border-bottom-width: 4px;
+  }
+  .btn:focus-visible { outline: 3px solid #2b1608; outline-offset: 2px; }
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px;
+    margin: 16px auto 2px; max-width: 380px; text-align: left;
+    font-size: 15px; font-weight: 700; color: #5c3a14;
+  }
+  .stats-grid .stat-label { color: #a06a2e; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; }
+  .stats-grid .stat-value { font-size: 19px; font-weight: 900; color: #3a1e08; font-variant-numeric: tabular-nums; }
+  .stat-cell { background: rgba(255,255,255,0.55); border: 1.5px solid #ecc88f; border-radius: 10px; padding: 7px 11px; }
+  .keys-hint { font-size: 12px; color: #9a6a33; margin-top: 12px; font-weight: 600; }
+
+  @media (max-width: 640px) {
+    .panel h1 { font-size: 38px; }
+    .panel { padding: 20px 18px 18px; }
+    .hud-box { min-width: 74px; padding: 5px 8px 6px; }
+    .hud-value { font-size: 16px; }
+    #farmer-warning { top: 74px; font-size: 14px; }
+    #hint-line { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- HUD -->
+  <div id="hud" aria-live="polite">
+    <div class="hud-group">
+      <div class="hud-box">
+        <div class="hud-label">Score</div>
+        <div class="hud-value" id="hud-score">0</div>
+      </div>
+      <div class="hud-box">
+        <div class="hud-label">Distance</div>
+        <div class="hud-value"><span id="hud-distance">0</span> <small>m</small></div>
+      </div>
+      <div class="hud-box" id="hud-feathers-box">
+        <div class="hud-label">Feathers</div>
+        <div id="hud-feathers">
+          <span class="feather"></span><span class="feather"></span><span class="feather"></span>
+        </div>
+      </div>
+    </div>
+    <div class="hud-group">
+      <div class="hud-box">
+        <div class="hud-label">Corn</div>
+        <div class="hud-value" id="hud-corn">0</div>
+      </div>
+      <div class="hud-box">
+        <div class="hud-label">Stage</div>
+        <div class="hud-value" id="hud-stage">—</div>
+      </div>
+    </div>
+  </div>
+  <div id="farmer-warning">⚠ FARMER CLOSE!</div>
+  <div id="hint-line"><b>← →</b> / <b>A D</b> move &nbsp;·&nbsp; <b>Space / ↑</b> jump &nbsp;·&nbsp; <b>↓ / S</b> duck &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> restart</div>
+
+  <!-- Title -->
+  <div class="screen active" id="screen-title">
+    <div class="panel">
+      <h1>GOBBLE RUN</h1>
+      <div class="subtitle">The Great Thanksgiving Escape</div>
+      <p class="tagline">It's Thanksgiving morning and the farmer has plans for dinner.<br />Run, jump and duck your way to freedom — don't let him catch you!</p>
+      <div class="controls-list">
+        <div><b>← → / A D</b> Switch lane</div>
+        <div><b>Space / ↑ / W</b> Jump</div>
+        <div><b>↓ / S</b> Duck</div>
+        <div><b>P / Esc</b> Pause &nbsp;·&nbsp; <b>R</b> Restart</div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="btn-play" type="button">▶ PLAY</button>
+      </div>
+      <div class="keys-hint">Press Enter or Space to start</div>
+    </div>
+  </div>
+
+  <!-- Pause -->
+  <div class="screen" id="screen-pause">
+    <div class="panel">
+      <h1 class="small">PAUSED</h1>
+      <p class="tagline">Catch your breath — the farmer is waiting…</p>
+      <div class="btn-row">
+        <button class="btn" id="btn-resume" type="button">RESUME</button>
+        <button class="btn secondary" id="btn-restart-pause" type="button">RESTART</button>
+      </div>
+      <div class="keys-hint">Press P or Esc to resume</div>
+    </div>
+  </div>
+
+  <!-- Caught -->
+  <div class="screen" id="screen-caught">
+    <div class="panel">
+      <h1 class="small">CAUGHT!</h1>
+      <p class="tagline">The farmer got you… this time. Shake off those feathers and run again!</p>
+      <div class="stats-grid">
+        <div class="stat-cell"><div class="stat-label">Score</div><div class="stat-value" id="caught-score">0</div></div>
+        <div class="stat-cell"><div class="stat-label">Distance</div><div class="stat-value"><span id="caught-distance">0</span> m</div></div>
+        <div class="stat-cell"><div class="stat-label">Corn</div><div class="stat-value" id="caught-corn">0</div></div>
+        <div class="stat-cell"><div class="stat-label">Stage</div><div class="stat-value" id="caught-stage">—</div></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="btn-run-again-caught" type="button">RUN AGAIN</button>
+      </div>
+      <div class="keys-hint">Press R to run again</div>
+    </div>
+  </div>
+
+  <!-- Escaped -->
+  <div class="screen" id="screen-escaped">
+    <div class="panel">
+      <h1 class="small">YOU ESCAPED!</h1>
+      <p class="tagline">Freedom! No dinner plate for you today, gobble gobble! 🎉</p>
+      <div class="stats-grid">
+        <div class="stat-cell"><div class="stat-label">Score</div><div class="stat-value" id="escaped-score">0</div></div>
+        <div class="stat-cell"><div class="stat-label">Distance</div><div class="stat-value"><span id="escaped-distance">0</span> m</div></div>
+        <div class="stat-cell"><div class="stat-label">Corn</div><div class="stat-value" id="escaped-corn">0</div></div>
+        <div class="stat-cell"><div class="stat-label">Stage</div><div class="stat-value" id="escaped-stage">—</div></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" id="btn-next-stage" type="button">NEXT STAGE ▶</button>
+        <button class="btn secondary" id="btn-run-again-escaped" type="button">RUN AGAIN</button>
+      </div>
+      <div class="keys-hint">Press R to run again</div>
+    </div>
+  </div>
+
+  <script>window.G = {};</script>
+  <script src="vendor/three.min.js"></script>
+  <script src="js/turkey.js"></script>
+  <script src="js/farmer.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/particles.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/screens.js"></script>
+  <script src="js/shots.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
